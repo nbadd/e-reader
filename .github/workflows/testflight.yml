@@ -21,8 +21,6 @@ jobs:
           for name in TEAM KEY_ID ISSUER KEY; do
             if [ -z "${!name}" ]; then echo "::error::A secret is missing ($name). See the README."; exit 1; fi
           done
-      - run: brew install xcodegen
-      - run: xcodegen generate
       # Unsigned here. Signing for development would need a registered iPhone; signing for the store at export does not.
       - name: Build
         run: >

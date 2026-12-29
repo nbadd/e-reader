@@ -10,7 +10,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: xcodegen generate
       - name: Build for the simulator
         run: xcodebuild build -project EReader.xcodeproj -scheme EReader -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

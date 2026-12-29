@@ -14,18 +14,26 @@ Books are kept only on the device.
 | --- | --- |
 | `web/` | The reader itself. `parse.js` opens book files and `app.js` does the rest |
 | `App/` | A small Swift app that runs it and accepts books from other apps |
-| `project.yml` | The Xcode project, made with [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
+| `EReader.xcodeproj` | The Xcode project |
 | `tests/` | Makes small sample books and checks they open. Needs Python with Playwright and Pillow |
 
 The code in `app.js` for the character web, reminders and scene pictures needs Claude. It stays hidden in the iPhone app for now.
 
-## Send a build to TestFlight
+## Put it on your iPhone
+
+1. Open `EReader.xcodeproj` in Xcode.
+2. Click EReader at the top of the left sidebar, then Signing & Capabilities, and choose your team.
+3. Plug in your iPhone, choose it at the top of the window, and press Run.
+
+To send it to TestFlight, add the app in App Store Connect first. Then choose Any iOS Device at the top, then Product, Archive, and Distribute App.
+
+## Send a build to TestFlight without a Mac
 
 You need a paid Apple Developer membership. You don't need a Mac.
 
 **Once:**
 
-1. At [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register an App ID with the bundle ID `com.nbadd.ereader`. To use another one, change `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` too.
+1. At [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register an App ID with the bundle ID `com.nbadd.ereader`. To use another one, change it in the Xcode project too.
 2. In [App Store Connect](https://appstoreconnect.apple.com/apps), add a new iOS app and choose that bundle ID.
 3. In App Store Connect, open Users and Access, then Integrations, and make a team API key with the **Admin** role. Download the `.p8` file. Apple lets you download it only once.
 4. In this repo, open Settings, then Secrets and variables, then Actions, and add four secrets:
@@ -40,11 +48,3 @@ You need a paid Apple Developer membership. You don't need a Mac.
 Never commit the `.p8` file. An Admin key has wide access to your Apple account's apps.
 
 **Each time:** open Actions, choose Send to TestFlight, and press Run workflow. Once Apple has processed the build, it appears in TestFlight for the testers you've added in App Store Connect.
-
-## Build it on a Mac
-
-```
-brew install xcodegen
-xcodegen generate
-open EReader.xcodeproj
-```
