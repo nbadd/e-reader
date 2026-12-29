@@ -1,6 +1,7 @@
 name: Check it builds
 on:
   push:
+    paths-ignore: ['**.md', '.github/workflows/testflight.yml']
   pull_request:
 permissions:
   contents: read
