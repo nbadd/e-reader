@@ -1,0 +1,10 @@
+*.xcodeproj
+build/
+DerivedData/
+.DS_Store
+*.p8
+*.ipa
+*.xcarchive
+tests/books/
+__pycache__/
+App/Info.plist

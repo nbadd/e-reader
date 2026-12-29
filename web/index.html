@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spoiler-safe reader</title>
+<meta name="claude:search" content="An e-reader that opens your own EPUB, MOBI or AZW3 book with a plus button, and keeps a library of covers below it. Press and hold a name or word to see every earlier mention, and watch a web of characters grow as you read. Turned sideways, it shows the text beside a drawing of the current scene. It never shows anything past the page you have reached. A plain, Web 1.0 style page: black Arial on white, blue links, grey borders, with a dark mode in its settings menu.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>if (window.webkit?.messageHandlers?.reader) document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover, user-scalable=no';</script>
+<script>try { if (localStorage.getItem('reader-night')) document.documentElement.classList.add('night'); } catch {}</script>
+<style>
+/* Base rules are the Borrowed in Boston stylesheet */
+:root { color-scheme: light; --size: 17px; --bg: #fff; --ink: #000; --line: #999; --btn: #eee; --btn2: #ddd; --pale: #f4f4f4; --ring: #ccc; --note: #ffffcc; --noteline: #cccc66; --mark: #ffff99; --link: #0000ee; --soft: #444; }
+:root.night { color-scheme: dark; --bg: #121212; --ink: #dcdcdc; --line: #666; --btn: #2b2b2b; --btn2: #3a3a3a; --pale: #1c1c1c; --ring: #444; --note: #38351a; --noteline: #77713a; --mark: #665f1a; --link: #8ab4f8; --soft: #ababab; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 Arial, Helvetica, sans-serif; margin: 0; }
+h1 { font-size: 24px; margin: 8px 0 4px; }
+h2 { font-size: 18px; margin: 24px 0 6px; }
+h3 { font-size: 15px; margin: 18px 0 4px; }
+p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#home { max-width: 1000px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 12px 16px; display: flex; flex-direction: column; align-items: center; }
+/* A small two-way slider, used for Add / Library and Light / Dark */
+.slide { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; align-items: center; flex: none; width: 128px; height: 28px; font-size: 13px; background: var(--btn); border: 1px solid var(--line); text-align: center; text-decoration: none; }
+.slide::after { content: ''; position: absolute; inset: -9px; }
+.slide span { position: relative; text-decoration: underline; }
+.slide i { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); background: var(--bg); border: 1px solid var(--line); transition: left .2s; }
+.slide[aria-checked=true] i { left: 50%; }
+.slide[aria-checked=false] span:nth-of-type(1), .slide[aria-checked=true] span:nth-of-type(2) { color: var(--ink); text-decoration: none; font-weight: bold; }
+.icon { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ib { display: inline-grid; place-items: center; flex: none; min-width: 40px; min-height: 40px; color: var(--ink); text-decoration: none; }
+.slide .icon { width: 17px; height: 17px; margin: 0 auto; }
+.press { position: fixed; z-index: 1; pointer-events: none; background: var(--mark); mix-blend-mode: multiply; }
+.night .press { mix-blend-mode: screen; }
+@media (pointer: coarse) { #page { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+#settings table { border-collapse: collapse; width: 100%; margin: 6px 0; }
+#settings th, #settings td { border: 1px solid var(--line); padding: 10px 8px; text-align: left; }
+#settings th { background: var(--btn); width: 40%; }
+#settings .main { padding: 7px 14px; min-width: 44px; text-align: center; }
+#sizeNow { display: inline-block; width: 40px; text-align: center; }
+#add { display: grid; justify-items: center; gap: 12px; padding: 14px 0 6px; }
+#home #pick { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; }
+#pick.busy { animation: wait 1s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: .35; } }
+#rule { width: 100%; margin: 14px 0 20px; }
+#lib { width: 100%; }
+.books { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 22px 14px; }
+.books li { margin: 0; min-width: 0; }
+.books .open { display: block; width: 100%; text-decoration: none; }
+.books .t { text-decoration: underline; }
+.cover { display: flex; flex-direction: column; justify-content: space-between; width: 100%; aspect-ratio: 2 / 3; border: 1px solid var(--line); background: var(--pale); object-fit: cover; margin-bottom: 6px; padding: 10px 8px; color: var(--ink); font-weight: bold; font-size: 14px; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; }
+img.cover { padding: 0; }
+.cover small { font-weight: normal; font-size: 12px; color: var(--soft); }
+.books .soft { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.books .soft .ib { margin: -8px -10px -8px 0; color: var(--soft); }
+.books .soft .icon { width: 17px; height: 17px; }
+@media (min-width: 600px) { .books { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 28px 20px; } }
+.note { background: var(--note); border: 1px solid var(--noteline); padding: 4px 8px; margin: 8px 0 0; font-size: 14px; }
+.small, .foot, .soft { font-size: 13px; color: var(--soft); }
+ul { margin: 4px 0; padding-left: 22px; }
+li { margin: 3px 0; }
+
+/* Buttons look like the site's links. The few that do something bigger look like plain form buttons. */
+button { font: inherit; color: var(--link); text-decoration: underline; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
+button[aria-current] { color: var(--ink); text-decoration: none; font-weight: bold; }
+.main, #pick { display: inline-block; font: 15px Arial, Helvetica, sans-serif; color: var(--ink); text-decoration: none; background: var(--btn); border: 1px solid var(--line); padding: 9px 14px; cursor: pointer; }
+.main:hover, #pick:hover { background: var(--btn2); }
+.main:disabled { color: var(--soft); }
+.quiet { padding: 10px 0; }
+:focus-visible, #file:focus-visible + #pick { outline: 2px solid var(--link); outline-offset: 2px; }
+[hidden] { display: none !important; }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#home.over #pick { background: var(--note); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Reading */
+#page { width: 100%; max-width: 680px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px 55vh; overflow-anchor: none; font-size: var(--size); line-height: 1.6; overflow-wrap: break-word; }
+#page p { margin: 0 0 1em; white-space: pre-line; }
+#page h2 { font-size: 1.35em; line-height: 1.25; margin: 2em 0 .7em; }
+#page section:first-of-type h2:first-child { margin-top: .4em; }
+#page img { display: block; max-width: 100%; max-height: 80vh; margin: 1.5em auto; border: 1px solid var(--line); }
+#page hr { margin: 1.5em 0; }
+#page .hit { background: var(--note); outline: 1px solid var(--noteline); outline-offset: 4px; }
+mark { background: var(--mark); color: var(--ink); }
+/* Bubbles: everything floats over the page and only shows after a tap */
+.bubble, #menu button { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 24px; background: var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); white-space: nowrap; }
+#menu { position: fixed; z-index: 3; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; grid-template-columns: minmax(98px, 1fr) minmax(0, auto) minmax(98px, 1fr); align-items: center; gap: 8px; padding: 0 12px; pointer-events: none; visibility: hidden; opacity: 0; transform: translateY(-8px); transition: opacity .14s, transform .14s, visibility 0s .14s; }
+.menu #menu { visibility: visible; opacity: 1; transform: none; transition: opacity .14s, transform .14s; }
+#menu button { position: relative; width: 44px; height: 44px; padding: 0; }
+#menu button:hover { background: var(--btn); }
+.menu #menu button { pointer-events: auto; }
+#menu button[hidden] { display: none; }
+#menu div { display: flex; justify-content: flex-end; gap: 10px; }
+#menu .new::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--link); position: absolute; top: 6px; right: 6px; }
+#menu #toc { display: flex; align-items: center; gap: 3px; width: auto; max-width: 100%; height: 36px; min-height: 36px; padding: 0 8px 0 13px; font-size: 13px; color: var(--ink); text-decoration: none; background: var(--note); border-color: var(--noteline); }
+#toc::after { content: ''; position: absolute; inset: -5px 0; }
+#toc .icon { width: 14px; height: 14px; flex: none; }
+#where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.float { position: fixed; z-index: 4; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0 auto; width: max-content; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; background: var(--note); border-color: var(--noteline); }
+
+/* Split view */
+#scene { display: none; }
+.split #scene { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 50%; z-index: 2; background: var(--pale); border-left: 1px solid var(--line); overflow: hidden; }
+.split #page { width: 50%; margin: 0; }
+.split #menu, .split .float { right: 50%; }
+.split #page { padding-left: max(16px, env(safe-area-inset-left)); }
+#scene img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s; }
+#scene img.on { opacity: 1; }
+#scene .mid { position: absolute; inset: 0; overflow: auto; padding: 12px 20px; }
+#scene .mid button { display: inline-block; color: var(--ink); text-decoration: none; background: var(--btn); border: 1px solid var(--line); padding: 9px 14px; margin: 8px 8px 0 0; }
+#scene .foot { visibility: hidden; position: absolute; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.menu #scene .foot, #scene .foot.need { visibility: visible; }
+#scene .foot span { background: var(--note); border: 1px solid var(--noteline); border-radius: 14px; padding: 4px 12px; font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#scene .foot i { flex: 1; }
+#scene .foot button { width: 44px; height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 50%; box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
+
+/* Panels */
+dialog { border: 0; padding: 0; color: var(--ink); background: var(--bg); width: 100%; max-width: none; max-height: none; }
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.sheet { position: fixed; top: auto; bottom: 0; left: 0; right: 0; margin: 0 auto; max-width: 680px; max-height: min(74vh, 680px); border: 1px solid var(--line); border-bottom: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 16px calc(20px + env(safe-area-inset-bottom)); }
+.full { position: fixed; inset: 0; height: 100%; overflow: auto; }
+.full .wrap { max-width: 800px; margin: 0 auto; padding: 6px 12px 30px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.head h1 { font-size: 20px; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 8px 0; }
+.list button { display: grid; grid-template-columns: 78px minmax(0, 1fr); width: 100%; border: 1px solid var(--line); margin-top: -1px; color: var(--ink); text-decoration: none; }
+.list span:first-child { padding: 7px 6px; border-right: 1px solid var(--line); color: var(--link); text-decoration: underline; }
+.list .q { padding: 7px 6px; }
+.list button:hover { background: var(--pale); }
+#contents .list button { display: block; padding: 10px 6px; color: var(--link); text-decoration: underline; }
+#contents .list .here { font-weight: bold; background: var(--note); }
+.card h2 { margin-top: 14px; }
+.card .list button { display: block; padding: 6px; }
+.card .list b { color: var(--link); text-decoration: underline; }
+.card .list .q { padding: 0; display: block; }
+.card .list .soft { display: block; padding: 0; border: 0; }
+.full .wrap > svg { display: block; width: 100%; height: min(56vh, 540px); border: 1px solid var(--line); background: var(--bg); margin: 8px 0; touch-action: manipulation; }
+.full svg g[role=button] { cursor: pointer; }
+.full svg text { font: 14px Arial, Helvetica, sans-serif; fill: var(--link); text-decoration: underline; text-anchor: middle; }
+.full svg .sel text { fill: var(--ink); font-weight: bold; text-decoration: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol><symbol id="i-people" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.6"/><circle cx="18" cy="8.5" r="2.6"/><circle cx="11" cy="18" r="2.6"/><path d="M8.6 7.5l6.8.7M7.1 9.4l2.9 6.2M16.6 10.8l-4 5"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0113 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol><symbol id="i-picture" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="8.5" cy="9.8" r="1.5"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.8 4"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/><circle cx="12" cy="12" r="6.6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v6M13.7 10.5v6"/></symbol><symbol id="i-redraw" viewBox="0 0 24 24"><path d="M19 12a7 7 0 11-2.2-5.1M19 3.5v4.2h-4.2"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/></symbol></svg>
+<main id="home">
+<h1 class="sr">Spoiler-safe reader</h1>
+<div id="add"><input type="file" id="file"><label id="pick" for="file" title="Add a book"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span class="sr">Add a book</span></label><p id="msg" class="note" role="alert" hidden></p></div>
+<hr id="rule" hidden>
+<section id="lib" aria-label="Your books"></section>
+</main>
+
+<div id="read" hidden>
+<article id="page" tabindex="-1"></article>
+<aside id="scene" aria-label="Picture of this scene"><img alt=""><img alt=""><div class="mid"></div><div class="foot" hidden><span role="status"></span><i></i><button id="hide" class="ib" aria-label="Hide picture" title="Hide picture"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button><button id="redraw" class="ib" aria-label="Redraw" title="Redraw"><svg class="icon" aria-hidden="true"><use href="#i-redraw"/></svg></button></div></aside>
+<button id="look" class="bubble float" hidden></button>
+<button id="back" class="bubble float" hidden>« Back to where you were</button>
+<nav id="menu" aria-label="Book tools"><button id="shut" class="ib" aria-label="Back to library" title="Back to library"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><button id="toc" title="Contents"><span id="where"></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button><div><button id="pic" class="ib" aria-label="Show picture" title="Show picture" hidden><svg class="icon" aria-hidden="true"><use href="#i-picture"/></svg></button><button id="people" class="ib" aria-label="People" title="People"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></button><button id="places" class="ib" aria-label="Places" title="Places" hidden><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg></button><button id="set2" class="ib" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button></div></nav>
+</div>
+
+<dialog id="recall" class="sheet" aria-labelledby="rt"></dialog>
+<dialog id="contents" class="sheet" aria-label="Contents"></dialog>
+<dialog id="ask" class="sheet" aria-label="Choose"></dialog>
+<dialog id="settings" class="sheet" aria-labelledby="st">
+<div class="head"><h1 id="st">Settings</h1><button id="setDone" class="ib" aria-label="Close" title="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<table><tr><th>Text size</th><td><button id="small" class="main" aria-label="Smaller text">A−</button><span id="sizeNow" role="status"></span><button id="big" class="main" aria-label="Larger text">A+</button></td></tr>
+<tr><th>Appearance</th><td><button id="night" class="slide" role="switch" aria-checked="false" aria-label="Dark mode"><i></i><span><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></span><span><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></span></button></td></tr></table>
+<p class="small">While reading, tap the page to show or hide the menu. Press and hold a word to see its earlier mentions. Keep holding and slide to include more words.</p>
+</dialog>
+<dialog id="web" class="full" aria-label="People so far"></dialog>
+<dialog id="map" class="full" aria-label="Places so far"></dialog>
+
+<script src="parse.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
