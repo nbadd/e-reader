@@ -12,12 +12,12 @@ Books are kept only on the device.
 
 | Folder | What's in it |
 | --- | --- |
-| `web/` | The reader itself. `parse.js` opens book files and `app.js` does the rest |
+| `web/` | The reader itself. `parse.js` opens book files, `names.js` finds the characters and `app.js` does the rest |
 | `App/` | A small Swift app that runs it and accepts books from other apps |
 | `EReader.xcodeproj` | The Xcode project |
 | `tests/` | Makes small sample books and checks they open. Needs Python with Playwright and Pillow |
 
-The code in `app.js` for the character web, reminders and scene pictures needs Claude. It stays hidden in the iPhone app for now.
+The character web is built on the phone from pages already read, using `names.js` and Apple's name finder (`App/Names.swift`). The code in `app.js` for reminders and scene pictures needs Claude and stays hidden in the iPhone app for now.
 
 ## Put it on your iPhone
 
