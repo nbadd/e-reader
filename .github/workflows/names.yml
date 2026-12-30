@@ -1,0 +1,26 @@
+name: Try the character finder
+on:
+  push:
+    branches: [names-check]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  names:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir /tmp/b
+          for n in 1342 84 36 1661 345 120 55; do curl -sL --retry 3 -o /tmp/b/$n.txt https://www.gutenberg.org/cache/epub/$n/pg$n.txt || true; done
+          ls -la /tmp/b
+          if [ "$(uname)" = Darwin ]; then swiftc -O App/Names.swift tests/names/main.swift -o /tmp/names; fi
+          for f in /tmp/b/*.txt; do
+            node tests/names/run.js $f || true
+            if [ -x /tmp/names ]; then time /tmp/names $f > /tmp/heard.json; node tests/names/run.js $f /tmp/heard.json || true; fi
+          done
