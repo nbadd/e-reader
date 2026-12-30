@@ -4,9 +4,12 @@ const NameFinder = (() => {
   const set = (s) => new Set(s.split(' '));
   const RANK = set('captain major colonel general sergeant lieutenant commander admiral corporal private professor doctor dr detective inspector officer agent father brother sister mother uncle aunt auntie cousin king queen prince princess emperor empress duke duchess count countess baron baroness master mistress madam madame monsieur mademoiselle reverend rev bishop senator president judge');
   const SOCIAL = set('mr mrs ms miss sir lady lord');
+  // Titles a person carries around with their surname, unlike Mr, Mrs, Aunt or Father, which may mean a relative.
+  const JOB = set('captain major colonel general sergeant lieutenant commander admiral corporal private professor doctor dr detective inspector officer agent count master bishop senator president judge reverend rev');
+  const WOMAN = set('mrs miss ms lady madam madame mademoiselle queen princess empress duchess countess baroness mistress sister mother aunt auntie'), KIN = set('father brother uncle cousin king prince emperor');
   const titleWord = (w) => RANK.has(w) || SOCIAL.has(w);
-  const PLACE = set('street road avenue lane square park river lake sea ocean bay harbour harbor port mount mountain mountains hill hills valley island islands isle castle palace tower hall house inn hotel university college school academy church abbey cathedral station city town village county kingdom empire republic province forest wood woods desert bridge gate north south east west northern southern eastern western new saint st company corporation inc press books publishing library museum hospital war battle treaty act age day');
-  const NEVER = set('i i’m i’ll i’d i’ve ok okay mr mrs ms god lord lady sir christ jesus heaven hell monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december christmas easter english french german spanish italian russian american british european african asian indian chinese japanese latin greek roman irish scottish welsh dutch jewish christian muslim catholic england france germany spain italy russia america britain europe africa asia india china japan london paris rome york chapter part book prologue epilogue yes no oh ah well hey hello please thanks thank damn shit fuck mom mum mama dad daddy papa mother father grandma grandpa earth sun moon mars project gutenberg illustration');
+  const PLACE = set('street road avenue lane square park river lake sea ocean bay harbour harbor port mount mountain mountains hill hills valley island islands isle castle palace tower hall house inn hotel university college school academy church abbey cathedral station city town village county kingdom empire republic province forest wood woods desert bridge gate north south east west northern southern eastern western new saint st company corporation inc press books publishing yard court wells library museum hospital war battle treaty act age day');
+  const NEVER = set('i i’m i’ll i’d i’ve ok okay mr mrs ms god lord lady sir christ jesus heaven hell monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december christmas easter english french german spanish italian russian american british european african asian indian chinese japanese latin greek roman irish scottish welsh dutch jewish christian muslim catholic england france germany spain italy russia america britain europe africa asia india china japan london paris rome york chapter part book prologue epilogue yes no oh ah well hey hello please thanks thank damn shit fuck mom mum mama dad daddy papa mother father grandma grandpa earth sun moon mars project gutenberg illustration majesty ladyship lordship highness excellency grace honour honor aha ha sirs gentlemen ladies sire monsieur witch wizard');
   const STARTS = set('the a an and but or so if then than that this these those he she it they we you his her its their our your my him them who whom whose what when where why how there here not as at by for from in into of on to up with was is are were be had has have did do does all one some any after before because while though although once since until unless now just still even only maybe perhaps every each both another other others no nothing everyone someone nobody somebody anyone everything something against behind between beyond under over through during without within like let come go look wait stop take get give see tell say think know good great little old young poor dear first second third last next two three four five six');
   const SAY = 'said|says|say|asked|asks|replied|replies|answered|answers|whispered|whispers|murmured|murmurs|muttered|mutters|shouted|shouts|yelled|yells|cried|cries|called|exclaimed|snapped|snaps|growled|growls|hissed|hisses|added|adds|agreed|admitted|explained|continued|began|demanded|observed|remarked|returned|repeated|insisted|protested|laughed|laughs|chuckled|chuckles|sighed|sighs|grinned|grins|smiled|smiles|nodded|nods|frowned|frowns|shrugged|shrugs|snorted|snorts|groaned|winced|blinked|blinks|scoffed|scoffs|smirked|smirks|swallowed|hesitated|paused|glanced|glances|stared|stares|gasped|thought|thinks|knew|knows|wondered|felt|feels|looked|looks|stood|sat|walked|walks|leaned|leans|turned|turns|reached|reaches|stepped|steps|rose|told|tells|wanted|wants|shook|shakes';
   const AFTER = new RegExp(`^,?\\s+(?:(?:had|has|slowly|quickly|quietly|softly|only|just|then|finally|simply)\\s+)?(?:${SAY})(?![\\p{L}])`, 'u');
@@ -39,7 +42,7 @@ const NameFinder = (() => {
 
     // ---------- Every place a possible name appears ----------
     const forms = new Map();
-    const form = (n) => { let f = forms.get(n); if (!f) forms.set(n, f = { n, at: [], yes: 0, no: 0 }); return f; };
+    const form = (n) => { let f = forms.get(n); if (!f) forms.set(n, f = { n, at: [], yes: 0, no: 0, he: 0, she: 0 }); return f; };
     for (const r of runs) {
       const whole = r.words.map((w) => low(own(w.replace(/\.$/, ''))));
       const spot = whole.length > 1 && whole.some((w) => PLACE.has(w));
@@ -50,6 +53,7 @@ const NameFinder = (() => {
           const s = part[0].at, last = part[part.length - 1], e = last.at + last.w.length, x = r.b.x, tail = x.slice(e, e + 60), lead = x.slice(Math.max(0, s - 24), s);
           const n = part.map((p) => p.w).join(' ').replace(/'/g, '’'), f = form(n), title = titleWord(low(part[0].w));
           f.at.push(r.b);
+          const near = x.slice(e, e + 90).match(/(?<!\p{L})(he|him|his|himself|she|her|hers|herself)(?!\p{L})/iu); if (near) f[/^h(e|im|is|imself)$/i.test(near[0]) ? 'he' : 'she']++;
           if (spot) f.no += 3;
           else {
             if (title && part.length > 1) f.yes += 2;
@@ -72,27 +76,37 @@ const NameFinder = (() => {
       }
       flush();
     }
-    for (const [n, v] of Object.entries(heard)) { const f = forms.get(n.replace(/'/g, '’')); if (f) { f.yes += Math.min(v[0], 12) * 0.7; f.no += Math.min((v[1] || 0) + (v[2] || 0) * 0.5, 12) * 0.7; } }
+    for (const [n, v] of Object.entries(heard)) { const f = forms.get(n.replace(/'/g, '’')); if (f) { if (f.yes) f.yes += Math.min(v[0], 12) * 0.6; f.no += Math.min((v[1] || 0) + (v[2] || 0) * 0.5, 12) * 0.7; } }
 
     // ---------- Which forms are the same person ----------
     const parse = (n) => { const w = n.split(' '), t = titleWord(low(w[0].replace(/\.$/, ''))) ? low(w[0].replace(/\.$/, '')) : ''; return { t, rest: t ? w.slice(1) : w }; };
     const list = [...forms.values()].map((f) => ({ ...f, ...parse(f.n) }));
     const parent = new Map(list.map((f) => [f.n, f.n])), top = (n) => { while (parent.get(n) !== n) n = parent.get(n); return n; }, join = (a, b) => { parent.set(top(b), top(a)); };
-    const full = list.filter((f) => !f.t && f.rest.length > 1 && f.no <= f.yes + 1), titled = list.filter((f) => f.t);
     const only = (arr) => { const r = new Set(arr.map((f) => top(f.n))); return r.size === 1 ? arr[0] : null; };
-    const holds = (f, w) => f.rest.includes(w);
-    for (const f of titled) {
-      const key = f.rest.join(' '), same = full.filter((q) => q.n === key || f.rest.length === 1 && RANK.has(f.t) && holds(q, key));
-      // A captain is probably the one person with that surname. Mr, Mrs and Miss may be a relative, so they stay apart.
-      const rivals = titled.filter((q) => q !== f && q.t !== f.t && q.rest.join(' ') === key);
-      if (!rivals.length || f.rest.length > 1) { const hit = only(same); if (hit) join(hit.n, f.n); }
+    const key = (f) => f.rest.join(' '), sum = (n, k) => list.filter((f) => top(f.n) === top(n)).reduce((t, f) => t + f[k], 0);
+    // A long name used once can be two names that happened to meet, or the only time someone is properly introduced. Two words get the benefit of the doubt.
+    const full = list.filter((f) => !f.t && f.rest.length > 1 && f.no <= f.yes + 1 && (f.at.length > 1 || f.rest.length === 2) && !list.some((q) => q !== f && !q.t && q.rest.length > 1 && q.at.length >= f.at.length && q.rest.slice().reverse().join(' ') === key(f)));
+    const titled = list.filter((f) => f.t), alone = titled.filter((f) => f.rest.length === 1), holds = (f, w) => f.rest.includes(w);
+    const woman = (f) => WOMAN.has(f.t) || titled.some((q) => WOMAN.has(q.t) && key(q) === key(f)) || !f.t && sum(f.n, 'she') > 1 && sum(f.n, 'she') > sum(f.n, 'he') * 1.5;
+    const man = (f) => !woman(f) && sum(f.n, 'he') > 1 && sum(f.n, 'he') > sum(f.n, 'she') * 1.5;
+    // First names go with the one full name that starts with them.
+    for (const f of list) if (!f.t && f.rest.length === 1) { const hit = only(full.filter((q) => q.rest[0] === key(f))); if (hit) join(hit.n, f.n); }
+    // "Miss Elizabeth Bennet", "Miss Lucy", "Lady Catherine" and "Lady Catherine de Bourgh".
+    for (const f of titled) { const hit = f.rest.length > 1 ? only(full.filter((q) => key(q) === key(f))) : only(full.filter((q) => q.rest[0] === key(f))) || only(titled.filter((q) => q.rest.length > 1 && q.t === f.t && q.rest[0] === key(f))); if (hit) join(hit.n, f.n); }
+    for (const w of new Set(list.filter((f) => f.rest.length === 1).map(key))) {
+      const mine = alone.filter((f) => key(f) === w && !full.some((q) => q.rest[0] === w)), wives = mine.some((f) => WOMAN.has(f.t)), jobs = mine.filter((f) => JOB.has(f.t)), sirs = mine.filter((f) => f.t === 'mr');
+      const family = full.filter((q) => q.rest[q.rest.length - 1] === w && q.rest[0] !== w);
+      // Captain Voss, Dr. Voss and Mr. Voss are one person unless a Mrs or Miss Voss says it's a family.
+      for (const f of jobs) join(jobs[0].n, f.n);
+      if (jobs[0] && sirs[0] && !wives) join(jobs[0].n, sirs[0].n);
+      const lead = jobs[0] || !wives && sirs[0], one = only(family);
+      if (lead && one && (jobs[0] || man(one))) join(one.n, lead.n);
+      // A bare surname usually means the one man who has it.
+      const f = list.find((q) => !q.t && q.rest.length === 1 && key(q) === w);
+      if (!f || top(f.n) !== f.n || full.some((q) => q.rest[0] === w)) continue;
+      const all = [...full.filter((q) => holds(q, w)), ...mine], hit = only(all) || only(all.filter((q) => !woman(q))) || only(mine.filter((q) => !WOMAN.has(q.t) && !KIN.has(q.t)));
+      if (hit) join(hit.n, f.n); else if (all.length > 1) f.shared = true;
     }
-    for (const f of list) if (!f.t && f.rest.length === 1) {
-      const w = f.rest[0], a = full.filter((q) => holds(q, w)), firsts = a.filter((q) => q.rest[0] === w), t = titled.filter((q) => q.rest.length === 1 && q.rest[0] === w);
-      const hit = only(firsts) || only([...a, ...t]) || (!a.length && t.length ? t.sort((x, y) => y.at.length - x.at.length)[0] : null);
-      if (hit) join(hit.n, f.n); else if (a.length > 1) f.shared = true;
-    }
-    for (const f of list) if (f.shared) forms.get(f.n).shared = true;
 
     const groups = new Map();
     for (const f of list) { const k = top(f.n); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
@@ -103,7 +117,7 @@ const NameFinder = (() => {
       const at = [...new Set(fs.flatMap((f) => f.at))].sort((a, b) => a.g - b.g), yes = fs.reduce((n, f) => n + f.yes, 0), no = fs.reduce((n, f) => n + f.no, 0);
       if (fs.every((f) => f.shared) || at.length < 2 || yes < 2 || yes < no * 1.2 || yes < at.length * 0.06) continue;
       // Shown under the fullest name that is really used, not one odd pairing.
-      const best = [...fs].sort((a, b) => b.rest.length - a.rest.length || (a.rest.length > 1 ? !!a.t - !!b.t : !!b.t - !!a.t) || b.at.length - a.at.length)[0];
+      const good = fs.filter((f) => f.at.length > 1 || f.rest.length < 3), best = [...(good.length ? good : fs)].sort((a, b) => b.rest.length - a.rest.length || (a.rest.length > 1 ? !!a.t - !!b.t : !!b.t - !!a.t) || b.at.length - a.at.length)[0];
       people.push({ name: best.n, also: fs.filter((f) => f !== best).map((f) => f.n), at });
     }
 

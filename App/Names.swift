@@ -5,7 +5,7 @@ import WebKit
 /// Finds names in pages the reader has finished, on the device. The page combines these with its own clues.
 final class Names: NSObject, WKScriptMessageHandlerWithReply {
     /// For each name, how often it looked like a person, a place and an organisation.
-    static func count(in text: String) -> [String: [Int]] {
+    nonisolated static func count(in text: String) -> [String: [Int]] {
         var found: [String: [Int]] = [:]
         let tagger = NLTagger(tagSchemes: [.nameType])
         tagger.string = text
