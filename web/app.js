@@ -7,9 +7,8 @@
   const clip = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
   const plural = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-  // Inside the iPhone app there is a small bridge to the app itself, and no Claude, so the parts that need Claude stay hidden.
+  // Inside the iPhone app there is a small bridge to the app itself, and no Claude, so people are found on the phone and the other parts that need Claude stay hidden.
   const native = window.webkit?.messageHandlers?.reader;
-  if (native) $('people').hidden = true;
 
   // ---------- Saving, in this browser only ----------
   // 'books' holds the text; 'state' holds the reading position and what has been learned so far.
@@ -458,7 +457,47 @@ ${blocks.map((g) => `${g}: ${B[g].x}`).join('\n')}
   const DIRS = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0], northeast: [0.7, -0.7], northwest: [-0.7, -0.7], southeast: [0.7, 0.7], southwest: [-0.7, 0.7], near: null, inside: null, far: null };
   const flat = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+  // In the iPhone app: the phone's own name finder and clues in the text, with nothing sent anywhere.
+  const askNames = (text) => { const h = window.webkit.messageHandlers.names; return h ? h.postMessage(text).catch(() => ({})) : Promise.resolve({}); };
+  async function studyHere(now) {
+    if (!S || busy) return;
+    const todo = waiting();
+    if (!todo || !now && todo < 20000) return;
+    busy = true; redraw();
+    const mine = S;
+    try {
+      S.heard ??= {};
+      while (S === mine && S.done <= S.far) {
+        let g = S.done, size = 0; const part = [];
+        for (; g <= S.far && size < 60000; g++) { part.push(B[g].x); size += B[g].x.length; }
+        const got = await askNames(part.join('\n'));
+        if (S !== mine) return;
+        for (const [n, v] of Object.entries(got || {})) { const h = Object.hasOwn(S.heard, n) ? S.heard[n] : S.heard[n] = [0, 0, 0]; v.forEach((x, i) => { h[i] += x; }); }
+        S.done = g;
+      }
+      gather(); save('state', S); paintDots();
+    } catch (e) { console.error(e); }
+    finally { busy = false; if (S === mine) redraw(); }
+  }
+
+  // Works everyone out again from the pages read so far. People already found keep their place in the list and on the picture.
+  function gather() {
+    const front = book.chapters.map((c) => NameFinder.FRONT.test((c.title || '').trim()));
+    const got = NameFinder.find(B.slice(0, S.done).map((b, g) => ({ g, c: b.c, x: b.x, k: b.k, front: front[b.c] })), S.heard, S.fixes);
+    const left = new Set(got.people), people = [];
+    for (const old of S.people) {
+      const p = [...left].find((q) => q.name === old.name) || [...left].find((q) => q.also.includes(old.name));
+      if (!p) continue;
+      left.delete(p); people.push(p);
+      if (p.name !== old.name) { if (S.xy['p:' + old.name]) S.xy['p:' + p.name] ??= S.xy['p:' + old.name]; if (who === old.name) who = p.name; }
+    }
+    S.seen.people = Math.min(S.seen.people, people.length);
+    S.people = [...people, ...left].map((p) => ({ name: p.name, g: p.g, also: p.also.map((n) => ({ n, g: p.g })), notes: [] }));
+    S.links = got.links.map((l) => ({ a: l.a, b: l.b, n: l.n, g: l.g, q: clip(B[l.g].x, 160) }));
+  }
+
   async function study(now) {
+    if (native) return studyHere(now);
     if (!S?.on || !sample || busy || paused && !now) return;
     const todo = waiting();
     if (!todo || !now && !catching && (todo < 6000 || todo > 40000)) return;
@@ -531,6 +570,7 @@ ${blocks.map((i) => B[i].x).join('\n')}
 
   // ---------- Status card shared by both maps ----------
   function statusCard(what) {
+    if (native) return el('p', { className: 'soft', role: 'status', textContent: busy ? 'Looking for people in the pages you’ve read…' : 'Lines join people who appear in the same scenes.' });
     const left = waiting(), btn = (t, f, cls = 'main') => el('button', { className: cls, textContent: t, onclick: f });
     if (!sample) return el('div', { className: 'card' }, el('p', { textContent: `Building the ${what} needs Claude, which isn’t available in this view. Tapping names and looking up words still works.` }));
     if (!S.on) return el('div', { className: 'card' }, el('h2', { textContent: `Let Claude build this as you read?` }),
@@ -577,6 +617,7 @@ ${blocks.map((i) => B[i].x).join('\n')}
     const ranked = [...people].sort((a, b) => b.n - a.n), top = everyone ? ranked.slice(0, 40) : ranked.slice(0, 9);
     if (!top.some((p) => p.name === who)) who = top[0]?.name || null;
     const names = new Set(top.map((p) => p.name)), lines = links.filter((l) => names.has(l.a) && names.has(l.b));
+    if (native) links.sort((a, b) => b.n - a.n);
     const body = el('div', { className: 'wrap' }, panelHead(d, 'People so far'), statusCard('web'));
     if (top.length) {
       const W = Math.min(760, innerWidth) - 40, H = Math.min(innerHeight * 0.58, 560), R = top.length > 12 ? 24 : 36;
@@ -596,9 +637,9 @@ ${blocks.map((i) => B[i].x).join('\n')}
         other.length ? el('p', { className: 'soft', textContent: `Also called ${other.join(', ')}` }) : null,
         notes.length ? el('p', { textContent: notes.slice(-3).map((n) => n.t).join(' ') }) : null,
         el('div', { className: 'row' }, el('button', { className: 'main', textContent: plural(p.n, 'mention'), onclick: () => recall(p.name) }), el('button', { className: 'quiet', textContent: 'Fix', onclick: () => fix(p) })),
-        mine.length ? el('div', { className: 'list' }, ...mine.map((l) => quoteRow(`${l.a} ${l.label} ${l.b}`, l))) : el('p', { className: 'soft', textContent: 'No links to other people yet.' })));
+        mine.length ? el('div', { className: 'list' }, ...mine.map((l) => quoteRow(native ? `${l.a === who ? l.b : l.a}: ${plural(l.n, 'time')} together` : `${l.a} ${l.label} ${l.b}`, l))) : el('p', { className: 'soft', textContent: 'No links to other people yet.' })));
       if (ranked.length > 9) body.append(el('button', { className: 'quiet', textContent: everyone ? 'Show main characters only' : `Show everyone (${ranked.length})`, onclick: () => { everyone = !everyone; drawWeb(); } }));
-    } else if (S.on && !busy) body.append(el('p', { textContent: 'Your web begins when the story introduces someone.' }));
+    } else if ((S.on || native) && !busy) body.append(el('p', { textContent: 'Your web begins when the story introduces someone.' }));
     const keep = d.scrollTop; d.replaceChildren(body); d.scrollTop = keep;
     if (!busy) { S.seen.people = people.length; }
     $('people').classList.remove('new');
@@ -608,9 +649,10 @@ ${blocks.map((i) => B[i].x).join('\n')}
     const box = $('ask'), others = upTo(S.people).filter((q) => q !== p).sort((a, b) => a.name.localeCompare(b.name));
     const after = () => { save('state', S); box.close(); drawWeb(); };
     box.replaceChildren(el('div', { className: 'head' }, el('h1', { textContent: `Fix ${p.name}` }), el('button', { className: 'quiet', textContent: 'Cancel', onclick: () => box.close() })),
-      el('div', { className: 'stack2' }, el('button', { className: 'quiet', textContent: 'This isn’t a person, remove it', onclick: () => { S.people = S.people.filter((q) => q !== p); S.links = S.links.filter((l) => l.a !== p.name && l.b !== p.name); who = null; after(); } }),
+      el('div', { className: 'stack2' }, el('button', { className: 'quiet', textContent: 'This isn’t a person, remove it', onclick: () => { if (native) { (S.fixes ??= { not: [], same: {} }).not.push(p.name); gather(); who = null; return after(); } S.people = S.people.filter((q) => q !== p); S.links = S.links.filter((l) => l.a !== p.name && l.b !== p.name); who = null; after(); } }),
         others.length ? el('h2', { textContent: 'Or choose who this is the same person as' }) : null,
         el('div', { className: 'row' }, ...others.map((q) => el('button', { className: 'quiet', textContent: q.name, onclick: () => {
+          if (native) { (S.fixes ??= { not: [], same: {} }).same[p.name] = q.name; gather(); who = q.name; return after(); }
           const g = Math.max(p.g, q.g);
           q.also.push({ n: p.name, g }, ...p.also); q.notes = [...q.notes, ...p.notes].sort((a, b) => a.g - b.g); q.g = Math.min(p.g, q.g);
           for (const l of S.links) { if (l.a === p.name) l.a = q.name; if (l.b === p.name) l.b = q.name; }
@@ -655,7 +697,7 @@ ${blocks.map((i) => B[i].x).join('\n')}
     if (!busy) S.seen.places = places.length;
     $('places').classList.remove('new');
   }
-  $('people').onclick = () => { $('web').showModal(); drawWeb(); };
+  $('people').onclick = () => { $('web').showModal(); drawWeb(); if (native) study(true); };
   $('places').onclick = () => { $('map').showModal(); drawMap(); };
 
   // ---------- Contents: titles stay hidden until you reach them ----------
