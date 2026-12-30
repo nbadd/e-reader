@@ -19,6 +19,7 @@ final class Reader: NSObject, ObservableObject, WKScriptMessageHandler, WKNaviga
         super.init()
 
         webView.configuration.userContentController.add(self, name: "reader")
+        webView.configuration.userContentController.addScriptMessageHandler(Names(), contentWorld: .page, name: "names")
         webView.navigationDelegate = self
         webView.isOpaque = false
         webView.backgroundColor = .clear

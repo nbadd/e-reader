@@ -84,7 +84,7 @@ button[aria-current] { color: var(--ink); text-decoration: none; font-weight: bo
 mark { background: var(--mark); color: var(--ink); }
 /* Bubbles: everything floats over the page and only shows after a tap */
 .bubble, #menu button { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 24px; background: var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); white-space: nowrap; }
-#menu { position: fixed; z-index: 3; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; grid-template-columns: minmax(98px, 1fr) minmax(0, auto) minmax(98px, 1fr); align-items: center; gap: 8px; padding: 0 12px; pointer-events: none; visibility: hidden; opacity: 0; transform: translateY(-8px); transition: opacity .14s, transform .14s, visibility 0s .14s; }
+#menu { position: fixed; z-index: 3; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 12px; pointer-events: none; visibility: hidden; opacity: 0; transform: translateY(-8px); transition: opacity .14s, transform .14s, visibility 0s .14s; }
 .menu #menu { visibility: visible; opacity: 1; transform: none; transition: opacity .14s, transform .14s; }
 #menu button { position: relative; width: 44px; height: 44px; padding: 0; }
 #menu button:hover { background: var(--btn); }
@@ -92,10 +92,9 @@ mark { background: var(--mark); color: var(--ink); }
 #menu button[hidden] { display: none; }
 #menu div { display: flex; justify-content: flex-end; gap: 10px; }
 #menu .new::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--link); position: absolute; top: 6px; right: 6px; }
-#menu #toc { display: flex; align-items: center; gap: 3px; width: auto; max-width: 100%; height: 36px; min-height: 36px; padding: 0 8px 0 13px; font-size: 13px; color: var(--ink); text-decoration: none; background: var(--note); border-color: var(--noteline); }
-#toc::after { content: ''; position: absolute; inset: -5px 0; }
+#menu #toc { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: 44px; padding: 0 10px 0 14px; font-size: 14px; line-height: 1.2; text-align: center; white-space: normal; color: var(--ink); text-decoration: none; background: var(--note); border-color: var(--noteline); }
 #toc .icon { width: 14px; height: 14px; flex: none; }
-#where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#where { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .float { position: fixed; z-index: 4; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0 auto; width: max-content; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; background: var(--note); border-color: var(--noteline); }
 
 /* Split view */
@@ -170,6 +169,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 <dialog id="map" class="full" aria-label="Places so far"></dialog>
 
 <script src="parse.js"></script>
+<script src="names.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
