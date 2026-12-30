@@ -1,0 +1,35 @@
+name: Compare scene pictures
+# Spends about $0.70 of fal credit each time, so it only runs when started by hand.
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency: pictures
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for the fal key
+        id: key
+        env:
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+        run: if [ -n "$FAL_KEY" ]; then echo "found=yes" >> "$GITHUB_OUTPUT"; echo "KEY FOUND"; else echo "KEY MISSING"; fi
+      - name: Draw the scenes
+        if: steps.key.outputs.found == 'yes'
+        env:
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+        run: python3 tests/pictures/run.py /tmp/out
+      - name: Save them on their own branch
+        if: steps.key.outputs.found == 'yes'
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import glob, os
+          from PIL import Image
+          for f in glob.glob('/tmp/out/*.img'):
+              Image.open(f).convert('RGB').resize((1024, 1024)).save(f[:-4] + '.jpg', quality=88); os.remove(f)
+          P
+          git config user.name Claude; git config user.email noreply@anthropic.com
+          git checkout -q --orphan picture-test; git rm -rqf .; cp /tmp/out/* .; git add -A
+          git commit -qm "Scene picture comparison"; git push -qf origin picture-test
